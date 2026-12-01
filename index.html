@@ -61,7 +61,7 @@
     </div>
     <div id="panel-done" class="hidden">
       <h1>Password updated</h1>
-      <p class="ok">You can open the DFRNT app on TestFlight and sign in with your new password.</p>
+      <p class="ok">Password set. Open DFRNT and log in with shouy4x@gmail.com.</p>
     </div>
     <div id="panel-error" class="hidden">
       <h1>This link is not valid</h1>
@@ -85,10 +85,31 @@
       const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
       const query = new URLSearchParams(location.search);
       const type = hash.get("type") || query.get("type");
+      const tokenHash = query.get("token_hash");
       const err = hash.get("error_description") || hash.get("error") || query.get("error_description");
       if (err) {
         document.getElementById("error-detail").textContent = err;
         show("panel-error");
+        return;
+      }
+      if (tokenHash) {
+        if (type && type !== "recovery") {
+          document.getElementById("error-detail").textContent = "This link is not a password reset link.";
+          show("panel-error");
+          return;
+        }
+        const { data, error } = await client.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: "recovery"
+        });
+        history.replaceState(null, "", location.pathname);
+        if (error || !data.session) {
+          document.getElementById("error-detail").textContent =
+            (error && error.message) || "The reset link is missing, already used, or expired.";
+          show("panel-error");
+          return;
+        }
+        show("panel-form");
         return;
       }
       const { data, error } = await client.auth.getSession();
