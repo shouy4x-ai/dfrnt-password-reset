@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Set a new password · DFRNT</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: #000; color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "DM Sans", "Segoe UI", Roboto, sans-serif;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    main {
+      width: 100%; max-width: 400px; background: #1C1C1E;
+      border-radius: 18px; padding: 28px 24px 24px; display: flex; flex-direction: column; gap: 16px;
+    }
+    .wordmark { font-weight: 800; letter-spacing: 0.16em; font-size: 13px; color: #4C8DFF; }
+    h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    p { margin: 0; color: #A1A1AA; font-size: 15px; line-height: 1.45; }
+    label { display: block; font-size: 13px; color: #8E8E93; margin-bottom: 6px; }
+    input {
+      width: 100%; background: #000; color: #fff; border: 1px solid #2C2C2E;
+      border-radius: 12px; padding: 14px 14px; font-size: 16px; outline: none;
+    }
+    input:focus { border-color: #4C8DFF; }
+    .field { margin-top: 4px; }
+    button {
+      width: 100%; margin-top: 8px; border: 0; border-radius: 12px;
+      padding: 14px; font-size: 16px; font-weight: 700; color: #000; background: #4C8DFF;
+    }
+    button:disabled { opacity: 0.5; }
+    .error { color: #FB7185; font-size: 14px; min-height: 1.2em; }
+    .ok { color: #B6F23C; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="wordmark">DFRNT</div>
+    <div id="panel-wait">
+      <h1>Checking your reset link…</h1>
+      <p>This takes a moment.</p>
+    </div>
+    <div id="panel-form" class="hidden">
+      <h1>Set a new password</h1>
+      <p>Use at least 8 characters. You can then sign in to the DFRNT app.</p>
+      <div class="field">
+        <label for="password">New password</label>
+        <input id="password" type="password" autocomplete="new-password" minlength="8" />
+      </div>
+      <div class="field">
+        <label for="confirm">Confirm password</label>
+        <input id="confirm" type="password" autocomplete="new-password" minlength="8" />
+      </div>
+      <div class="error" id="error"></div>
+      <button type="button" id="submit">Save password</button>
+    </div>
+    <div id="panel-done" class="hidden">
+      <h1>Password updated</h1>
+      <p class="ok">You can open the DFRNT app on TestFlight and sign in with your new password.</p>
+    </div>
+    <div id="panel-error" class="hidden">
+      <h1>This link is not valid</h1>
+      <p id="error-detail">The reset link is missing, already used, or expired. Ask for a new password reset email and open it on this phone.</p>
+    </div>
+  </main>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.1/dist/umd/supabase.min.js"></script>
+  <script>
+    const SUPABASE_URL = "https://datarltncwqpbpykbvsp.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRhdGFybHRuY3dxcGJweWtidnNwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwMTY1NDksImV4cCI6MjExMTU5MjU0OX0.ZpYCP8vUz12Tc9ILHIaQNwLhglznxjtzeHWw5knjaRE";
+    const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true, autoRefreshToken: false }
+    });
+
+    function show(id) {
+      for (const el of document.querySelectorAll("main > div[id^='panel-']")) el.classList.add("hidden");
+      document.getElementById(id).classList.remove("hidden");
+    }
+
+    async function boot() {
+      const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+      const query = new URLSearchParams(location.search);
+      const type = hash.get("type") || query.get("type");
+      const err = hash.get("error_description") || hash.get("error") || query.get("error_description");
+      if (err) {
+        document.getElementById("error-detail").textContent = err;
+        show("panel-error");
+        return;
+      }
+      const { data, error } = await client.auth.getSession();
+      if (error || !data.session) {
+        show("panel-error");
+        return;
+      }
+      if (type && type !== "recovery") {
+        document.getElementById("error-detail").textContent = "This link is not a password reset link.";
+        show("panel-error");
+        return;
+      }
+      show("panel-form");
+    }
+
+    document.getElementById("submit").addEventListener("click", async () => {
+      const password = document.getElementById("password").value;
+      const confirm = document.getElementById("confirm").value;
+      const errorEl = document.getElementById("error");
+      const btn = document.getElementById("submit");
+      errorEl.textContent = "";
+      if (password.length < 8) { errorEl.textContent = "Use at least 8 characters."; return; }
+      if (password !== confirm) { errorEl.textContent = "The passwords do not match."; return; }
+      btn.disabled = true;
+      const { error } = await client.auth.updateUser({ password });
+      if (error) {
+        errorEl.textContent = error.message || "Could not update the password.";
+        btn.disabled = false;
+        return;
+      }
+      try { await client.auth.signOut(); } catch (e) {}
+      show("panel-done");
+    });
+
+    boot();
+  </script>
+</body>
+</html>
